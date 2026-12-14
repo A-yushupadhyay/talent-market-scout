@@ -56,6 +56,32 @@ _TERMS = sorted({*(k for k in DISPLAY if k != "go"), *ALIASES}, key=len, reverse
 _PATTERN = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(t) for t in _TERMS) + r")(?![a-z0-9]|\+|#)", re.I)
 
 
+
+DISPLAY.update({
+    "devops": "DevOps", "elasticsearch": "Elasticsearch", "lucene": "Lucene", "databricks": "Databricks",
+    "informatica idmc": "Informatica IDMC", "pl/sql": "PL/SQL", "autocad": "AutoCAD",
+    "autocad civil 3d": "AutoCAD Civil 3D", "cad": "CAD", "ai": "AI", "pe": "PE", "eit": "EIT",
+    "epc": "EPC", "gps": "GPS", "aci": "ACI", "gis": "GIS", "bim": "BIM", "revit": "Revit",
+})
+
+DISPLAY.update({"erp": "ERP", "api": "API", "apis": "APIs", "sap": "SAP", "crm": "CRM", "sdk": "SDK"})
+
+
+def display_name(skill: str) -> str:
+    if skill in DISPLAY:
+        return DISPLAY[skill]
+    if len(skill) <= 4 and skill.replace(".", "").isalpha():
+        return skill.upper()          # unknown short tokens are almost always acronyms
+    return skill.title()
+
+
+
+
+
+
+
+
+
 def normalize_skill(raw: str) -> str | None:
     s = re.sub(r"\(.*?\)", " ", raw or "")
     s = re.sub(r"\s+", " ", s.strip().lower()).strip(" ,;:[]").rstrip(".")

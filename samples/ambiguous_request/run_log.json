@@ -1,0 +1,93 @@
+{
+  "original_request": "Engineer jobs in Texas",
+  "data_source": "adzuna",
+  "search_plan": {
+    "title_variants": [
+      "Software Engineer",
+      "Software Developer",
+      "Software Programmer"
+    ],
+    "broader_title_variants": [
+      "Full Stack Developer",
+      "Back End Engineer"
+    ],
+    "relevance_keywords": [
+      "software engineer",
+      "software developer",
+      "software programmer"
+    ],
+    "broader_relevance_keywords": [
+      "full stack developer",
+      "back end engineer"
+    ],
+    "rationale": "The search targets common software engineering titles used by employers in Texas."
+  },
+  "search_attempts": [
+    {
+      "attempt": 1,
+      "role": "Software Engineer",
+      "page": 1,
+      "max_days_old": 30,
+      "ok": true,
+      "returned": 50,
+      "total_available": 4092,
+      "cached": false,
+      "error_kind": null
+    },
+    {
+      "attempt": 1,
+      "role": "Software Developer",
+      "page": 1,
+      "max_days_old": 30,
+      "ok": true,
+      "returned": 50,
+      "total_available": 4085,
+      "cached": false,
+      "error_kind": null
+    },
+    {
+      "attempt": 1,
+      "role": "Software Programmer",
+      "page": 1,
+      "max_days_old": 30,
+      "ok": true,
+      "returned": 50,
+      "total_available": 102,
+      "cached": false,
+      "error_kind": null
+    }
+  ],
+  "dedupe_stats": {
+    "input": 150,
+    "exact_duplicates": 25,
+    "repost_duplicates": 0,
+    "unique": 125,
+    "raw": 150,
+    "malformed": 0,
+    "irrelevant_removed": 27,
+    "unique_relevant": 98,
+    "core_matches": 98
+  },
+  "limitations": [
+    "The API reported 4092 matches for 'Software Engineer', but only the first 50 were fetched (page and volume caps); 150 postings were fetched in total across 3 title queries, so volume figures are lower bounds.",
+    "DataAnnotation accounts for 30 of 98 postings (31%); its templated postings may skew skill, location and pay figures.",
+    "Skills are counted from description snippets truncated at about 500 characters; requirements stated later in a posting are not seen.",
+    "78 postings carried Adzuna-estimated (predicted) salaries; these were excluded.",
+    "The hiring outlook is a demand-side proxy; no candidate-supply data was available."
+  ],
+  "errors": [],
+  "run_notes": [
+    "intake: clear=False role=None location='Texas' country='us'",
+    "intake: clear=True role='Software Engineer' location='Texas' country='us'",
+    "plan: titles=['Software Engineer', 'Software Developer', 'Software Programmer'] keywords=['software engineer', 'software developer', 'software programmer'] broader_titles=['Full Stack Developer', 'Back End Engineer']",
+    "fetch attempt 1: queries=['Software Engineer', 'Software Developer', 'Software Programmer'] max_days_old=30",
+    "fetch attempt 1: collected 150 raw postings, api_ok=True",
+    "dedupe: {'input': 150, 'exact_duplicates': 25, 'repost_duplicates': 0, 'unique': 125, 'raw': 150, 'malformed': 0, 'irrelevant_removed': 27, 'unique_relevant': 98, 'core_matches': 98}",
+    "analyze: 98 postings, 1 skill batch(es), 1 LLM ok, 0 postings on vocabulary fallback",
+    "generate_report: llm_draft=yes warnings=0",
+    "validate_report: 0 issue(s)"
+  ],
+  "assumptions": [
+    "Interpreted 'Engineer' as 'Software Engineer' based on user clarification."
+  ]
+}

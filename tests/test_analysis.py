@@ -151,3 +151,63 @@ def test_empty_market_still_produces_a_valid_brief(monkeypatch):
     brief = MarketBrief.model_validate(json.loads(out["report_json"]))
     assert brief.hiring_outlook.rating == "Hard to fill" and brief.insights[0].evidence_count == 0
     assert "No relevant postings" in out["report_md"]
+
+
+
+
+
+def test_display_names_keep_acronyms():
+    assert skills_mod.display_name("pe") == "PE"
+    assert skills_mod.display_name("eit") == "EIT"
+    assert skills_mod.display_name("autocad civil 3d") == "AutoCAD Civil 3D"
+    assert skills_mod.display_name("tableau") == "Tableau"
+
+
+def test_numbers_quoted_in_limitations_are_allowed(monkeypatch):
+    draft = GOOD_DRAFT.model_copy(update={"summary": "Skills come from snippets cut at about 500 characters, so treat them as a floor."})
+    out = _run(monkeypatch, draft)
+    assert "cut at about 500 characters" in out["report_md"]
+
+
+def test_low_confidence_salary_band_is_labelled_indicative(monkeypatch):
+    out = _run(monkeypatch, GOOD_DRAFT)             # 8 usable salaries of 20 postings = Low confidence
+    brief = MarketBrief.model_validate(json.loads(out["report_json"]))
+    assert brief.recommendations.salary_band.startswith("Indicative only")
+
+def test_low_confidence_salary_figure_is_not_recommended(monkeypatch):
+    draft = GOOD_DRAFT.model_copy(update={"search_recommendations": [
+        "Offer pay starting around 1,200,000 INR.", "Lead the ad with Python and SQL."]})
+    out = _run(monkeypatch, draft)
+    tips = MarketBrief.model_validate(json.loads(out["report_json"])).recommendations.search_recommendations
+    assert not any("1,200,000" in t for t in tips)
+    assert "Lead the ad with Python and SQL." in tips
+
+
+
+def test_mixed_scale_salary_range_is_excluded():
+    posts = [_n(1, salary=(4_160.0, 900_000.0)),            # min looks monthly/hourly, max annual
+             _n(2, salary=(1_000_000.0, 1_400_000.0))]
+    s = salary_analysis(posts, "INR")
+    assert s["usable_count"] == 1 and s["excluded"]["implausible"] == 1
+    assert s["lowest"] == 1_000_000
+
+
+def test_skills_are_ranked_by_distinct_employers():
+    from app.analysis import build_analysis
+    posts = [_n(i, company="Big Co") for i in range(20)] + [_n(100 + i, company=f"Firm {i}") for i in range(6)]
+    for p in posts:
+        p["match_level"] = "core"
+    per = {i: {"machine learning"} for i in range(20)}
+    per.update({20 + i: {"java"} for i in range(6)})
+    state = {"unique_postings": posts, "raw_postings": posts, "search_attempts": [], "country": "in",
+             "role": "Data Analyst", "location": "Bangalore", "search_plan": {"title_variants": []}}
+    stats = {"batches": 1, "llm_batches_ok": 1, "fallback_postings": 0, "postings": 26}
+    a = build_analysis(state, per, stats)
+    assert [x["canonical"] for x in a["skills"]["top"]][:2] == ["java", "machine learning"]
+    assert a["skills"]["top"][1]["employers"] == 1
+    assert any("Big Co" in x and "skew" in x for x in a["limitations"])
+
+
+def test_more_acronym_display_names():
+    assert skills_mod.display_name("erp") == "ERP"
+    assert skills_mod.display_name("apis") == "APIs"

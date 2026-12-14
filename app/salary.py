@@ -2,7 +2,9 @@
 
 Adzuna documents salaries as annual figures but sends no period field, so we assume annual and only reinterpret a
 value as monthly or hourly when the annual reading is implausible for the currency AND the reinterpretation lands
-inside the plausible range. Anything else is excluded, never guessed. Missing pay is never treated as zero.
+inside the plausible range. A range is kept only if BOTH ends are plausible after conversion and the high end is
+at most MAX_RANGE_RATIO times the low end (mixed-scale ranges such as monthly-min / annual-max are excluded).
+Missing pay is never treated as zero.
 """
 from __future__ import annotations
 
@@ -12,6 +14,7 @@ from app import config
 
 HOURS_PER_YEAR = 2080
 MONTHS_PER_YEAR = 12
+MAX_RANGE_RATIO = 5
 PLAUSIBLE_ANNUAL = {            # (low, high) plausible annual pay per currency
     "INR": (120_000, 100_000_000), "USD": (15_000, 1_000_000), "GBP": (10_000, 700_000),
     "EUR": (10_000, 800_000), "CAD": (15_000, 1_000_000), "AUD": (15_000, 1_000_000),
@@ -48,6 +51,13 @@ def salary_basis(value: float, currency: str, period: str | None = None) -> str:
     return "excluded"
 
 
+def _plausible_range(lo: float, hi: float, currency: str) -> bool:
+    band = PLAUSIBLE_ANNUAL.get(currency)
+    if band and not (band[0] <= lo and hi <= band[1]):
+        return False
+    return hi <= lo * MAX_RANGE_RATIO
+
+
 def salary_analysis(postings: list[dict], currency: str) -> dict:
     total = len(postings)
     excluded = {"predicted": 0, "missing": 0, "implausible": 0, "other_currency": 0}
@@ -72,8 +82,12 @@ def salary_analysis(postings: list[dict], currency: str) -> dict:
         if basis == "excluded":
             excluded["implausible"] += 1
             continue
-        f = _FACTOR[basis]
-        rows.append((low_raw * f, high_raw * f))
+        factor = _FACTOR[basis]
+        lo, hi = low_raw * factor, high_raw * factor
+        if not _plausible_range(lo, hi, currency):
+            excluded["implausible"] += 1
+            continue
+        rows.append((lo, hi))
         converted[basis] += 1
 
     mids = [(lo + hi) / 2 for lo, hi in rows]

@@ -1,0 +1,102 @@
+{
+  "original_request": "Data Analyst jobs in Bangalore",
+  "data_source": "adzuna",
+  "search_plan": {
+    "title_variants": [
+      "Data Analyst",
+      "Data Analytics Specialist",
+      "Business Intelligence Analyst"
+    ],
+    "broader_title_variants": [
+      "Business Analyst",
+      "Analytics Analyst"
+    ],
+    "relevance_keywords": [
+      "data analyst",
+      "data analytics",
+      "business intelligence"
+    ],
+    "broader_relevance_keywords": [
+      "business analyst",
+      "analytics analyst"
+    ],
+    "rationale": "Targeting standard data analyst titles while including closely related analytics roles to capture relevant opportunities in Bangalore."
+  },
+  "search_attempts": [
+    {
+      "attempt": 1,
+      "role": "Data Analyst",
+      "page": 1,
+      "max_days_old": 30,
+      "ok": true,
+      "returned": 50,
+      "total_available": 197,
+      "cached": false,
+      "error_kind": null
+    },
+    {
+      "attempt": 1,
+      "role": "Data Analytics Specialist",
+      "page": 1,
+      "max_days_old": 30,
+      "ok": true,
+      "returned": 7,
+      "total_available": 7,
+      "cached": false,
+      "error_kind": null
+    },
+    {
+      "attempt": 1,
+      "role": "Business Intelligence Analyst",
+      "page": 1,
+      "max_days_old": 30,
+      "ok": true,
+      "returned": 16,
+      "total_available": 16,
+      "cached": false,
+      "error_kind": null
+    },
+    {
+      "attempt": 1,
+      "role": "Data Analyst",
+      "page": 2,
+      "max_days_old": 30,
+      "ok": true,
+      "returned": 50,
+      "total_available": 197,
+      "cached": false,
+      "error_kind": null
+    }
+  ],
+  "dedupe_stats": {
+    "input": 123,
+    "exact_duplicates": 10,
+    "repost_duplicates": 0,
+    "unique": 113,
+    "raw": 123,
+    "malformed": 0,
+    "irrelevant_removed": 67,
+    "unique_relevant": 46,
+    "core_matches": 46
+  },
+  "limitations": [
+    "The API reported 197 matches for 'Data Analyst', but only the first 100 were fetched (page and volume caps); 123 postings were fetched in total across 3 title queries, so volume figures are lower bounds.",
+    "Skills are counted from description snippets truncated at about 500 characters; requirements stated later in a posting are not seen.",
+    "Only 4 postings disclose usable pay (9% disclosure); no salary band is stated.",
+    "The hiring outlook is a demand-side proxy; no candidate-supply data was available."
+  ],
+  "errors": [],
+  "run_notes": [
+    "intake: clear=True role='Data Analyst' location='Bangalore' country='in'",
+    "plan: titles=['Data Analyst', 'Data Analytics Specialist', 'Business Intelligence Analyst'] keywords=['data analyst', 'data analytics', 'business intelligence'] broader_titles=['Business Analyst', 'Analytics Analyst']",
+    "fetch attempt 1: queries=['Data Analyst', 'Data Analytics Specialist', 'Business Intelligence Analyst'] max_days_old=30",
+    "fetch attempt 1: collected 123 raw postings, api_ok=True",
+    "dedupe: {'input': 123, 'exact_duplicates': 10, 'repost_duplicates': 0, 'unique': 113, 'raw': 123, 'malformed': 0, 'irrelevant_removed': 67, 'unique_relevant': 46, 'core_matches': 46}",
+    "analyze: 46 postings, 1 skill batch(es), 1 LLM ok, 0 postings on vocabulary fallback",
+    "generate_report: llm_draft=yes warnings=0",
+    "validate_report: 0 issue(s)"
+  ],
+  "assumptions": [
+    "Searched for Data Analyst roles in Bangalore, India."
+  ]
+}

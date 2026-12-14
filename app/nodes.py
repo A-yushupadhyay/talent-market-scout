@@ -3,26 +3,22 @@ import logging
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.types import interrupt
+from pydantic import ValidationError
 
 from app import config
+from app.analysis import build_analysis
 from app.deduplication import deduplicate
 from app.llm import StructuredOutputError, get_llm, structured_call
 from app.normalization import is_relevant_title, normalize_posting
+from app.prompts.brief import BRIEF_SYSTEM
 from app.prompts.fetch import FETCH_SYSTEM
 from app.prompts.intake import INTAKE_SYSTEM
 from app.prompts.planner import PLANNER_SYSTEM
-from app.schemas import ParsedRequest, SearchPlan
+from app.report import assemble_brief, check_brief, render_markdown
+from app.schemas import BriefDraft, MarketBrief, ParsedRequest, SearchPlan
+from app.skills import extract_skills
 from app.state import AgentState
 from app.tools import CURRENCY_BY_COUNTRY, search_jobs
-
-
-from pydantic import ValidationError
-
-from app.analysis import build_analysis
-from app.prompts.brief import BRIEF_SYSTEM
-from app.report import assemble_brief, check_brief, render_markdown
-from app.schemas import BriefDraft, MarketBrief
-from app.skills import extract_skills
 
 log = logging.getLogger(__name__)
 
@@ -197,10 +193,13 @@ def fetch_postings(state: AgentState) -> dict:
     attempts: list[dict] = []
     errors: list[str] = []
     any_ok, fatal, stop, collected = False, None, False, 0
+    exhausted: set[str] = set()
     source = state.get("data_source")
 
-    for role in queries:
-        for page in range(1, config.MAX_PAGES_PER_QUERY + 1):
+    for page in range(1, config.MAX_PAGES_PER_QUERY + 1):      # round-robin: page 1 of every title first
+        for role in queries:
+            if role in exhausted:
+                continue
             res = search_jobs.invoke({
                 "role": role, "location": state["location"], "country": state["country"],
                 "page": page, "results_per_page": config.PAGE_SIZE,
@@ -213,20 +212,21 @@ def fetch_postings(state: AgentState) -> dict:
             })
             if not res["ok"]:
                 errors.append(f"search_jobs('{role}', page {page}) failed: {res['error_kind']}: {res['error']}")
+                exhausted.add(role)
                 if res["error_kind"] in STOP_KINDS:
                     fatal, stop = res["error"], True
                 elif res["error_kind"] == "rate_limit":
                     stop = True
-                break
+                if stop:
+                    break
+                continue
             any_ok = True
             source = res["source"]
             raw.extend(res["postings"])
             collected += res["returned"]
-            if (res["returned"] < config.PAGE_SIZE
-                    or page * config.PAGE_SIZE >= res["total_available"]
-                    or collected >= config.TARGET_POSTINGS):
-                break
-        if stop or collected >= config.TARGET_POSTINGS:
+            if res["returned"] < config.PAGE_SIZE or page * config.PAGE_SIZE >= res["total_available"]:
+                exhausted.add(role)
+        if stop or collected >= config.TARGET_POSTINGS or len(exhausted) == len(queries):
             break
 
     if source == "MOCK":
@@ -293,27 +293,7 @@ def broaden_search(state: AgentState) -> dict:
     return {"search_params": params, "retries_used": state.get("retries_used", 0) + 1, "run_notes": [note]}
 
 
-# ---------------------------------------------------------------- analysis (STUB for Block 4)
-def analyze_market(state: AgentState) -> dict:
-    n = len(state.get("unique_postings", []))
-    params = state.get("search_params", {})
-    limits: list[str] = []
-    if n == 0:
-        limits.append("No relevant postings were found, so no market analysis is possible.")
-    elif n < config.MIN_POSTINGS:
-        limits.append(f"Only {n} unique relevant postings were found (target minimum {config.MIN_POSTINGS}) "
-                      f"after {state.get('retries_used', 0)} broadening attempt(s); findings are directional only.")
-    if params.get("level", 0) > 0:
-        limits.append(f"Search was broadened {params['level']}x (date window {params['max_days_old']} days, "
-                      f"titles {params['titles']}); results may include roles beyond the exact request.")
-    if not state.get("last_attempt_api_ok", True):
-        limits.append("The jobs API failed on the last attempt; the data may be incomplete.")
-    if state.get("data_source") == "MOCK":
-        limits.append("MOCK data was used. These are not real postings.")
-    return {"limitations": limits, "run_notes": [f"analyze_market (stub): {n} postings ready for analysis"]}
-
-
-
+# ---------------------------------------------------------------- analysis, report, validation
 def analyze_market(state: AgentState) -> dict:
     """Demand + compensation + skills. Stats are pure Python; the LLM only extracts skills, in batches."""
     unique = state.get("unique_postings", [])
@@ -362,13 +342,6 @@ def validate_report(state: AgentState) -> dict:
     issues = check_brief(brief, state["analysis"], state)
     return {"report_md": render_markdown(brief), "report_json": brief.model_dump_json(indent=2),
             "errors": issues, "run_notes": [f"validate_report: {len(issues)} issue(s)"]}
-
-
-
-
-
-
-
 
 
 def abort_request(state: AgentState) -> dict:

@@ -1,13 +1,11 @@
-"""Assemble the final MarketBrief. The LLM draft supplies wording only; numbers, confidence and the outlook
-rating always come from the computed analysis."""
+"""Assemble the final MarketBrief. The LLM draft supplies wording for explanations, summary, title and tips;
+findings, numbers, confidence and the outlook rating always come from the computed analysis."""
 from __future__ import annotations
 
-from app.analysis import ungrounded_numbers
-from app.schemas import BriefDraft, HiringOutlook, Insight, MarketBrief, QA, Recommendations, RunNotes
-
-
-
 import logging
+
+from app.analysis import numbers_in, salary_confidence, ungrounded_numbers
+from app.schemas import BriefDraft, HiringOutlook, Insight, MarketBrief, QA, Recommendations, RunNotes
 
 log = logging.getLogger(__name__)
 
@@ -19,10 +17,9 @@ def _flag(warnings: list[str], where: str, bad: list[float], fallback: str) -> N
                     f"{fallback} used")
 
 
-
-
-
-
+def _salary_figures(a: dict) -> set[int]:
+    s = a["salary"]
+    return {round(s[k]) for k in ("lowest", "highest", "median", "p25", "p75") if s.get(k)}
 
 
 def default_summary(a: dict) -> str:
@@ -35,10 +32,13 @@ def default_summary(a: dict) -> str:
 
 def salary_band_text(a: dict) -> str:
     s = a["salary"]
-    if s["band_available"]:
-        return (f"{s['currency']} {s['p25']:,.0f} - {s['p75']:,.0f} per year (middle 50% of {s['usable_count']} postings "
-                f"disclosing pay; median {s['median']:,.0f})")
-    return f"No band recommended: only {s['usable_count']} postings disclose usable pay."
+    if not s["band_available"]:
+        return f"No band recommended: only {s['usable_count']} postings disclose usable pay."
+    core = f"{s['currency']} {s['p25']:,.0f} - {s['p75']:,.0f} per year (middle 50%; median {s['median']:,.0f})"
+    if salary_confidence(s["usable_count"], s["disclosure_pct"]) == "Low":
+        return (f"Indicative only, Low confidence: {core}, from just {s['usable_count']} postings that disclose pay "
+                f"({s['disclosure_pct']}% disclosure). Too few to benchmark; confirm against the client's own data.")
+    return f"{core}, from {s['usable_count']} postings that disclose pay"
 
 
 def default_recommendations(a: dict) -> list[str]:
@@ -47,7 +47,7 @@ def default_recommendations(a: dict) -> list[str]:
     if top:
         recs.append("Lead the job description with: " + ", ".join(f"{x['skill']} ({x['pct']}% of postings)" for x in top) + ".")
     if a["salary"]["band_available"]:
-        recs.append("Anchor the pay range in the disclosed middle 50% and compare the client's budget against it.")
+        recs.append("Treat the disclosed pay range as a reference point and compare the client's budget against it.")
     else:
         recs.append("Pay data is too thin to benchmark; ask the client for their budget and treat any range as unverified.")
     if a["demand"]["broadened_matches"] or a["demand"]["unique_relevant"] < 15:
@@ -57,6 +57,8 @@ def default_recommendations(a: dict) -> list[str]:
 
 def assemble_brief(state: dict, a: dict, draft: BriefDraft | None, extra_errors: list[str]) -> tuple[MarketBrief, list[str]]:
     facts, allowed, warnings = a["facts"], a["allowed_numbers"], []
+
+    # ---- insights: findings/confidence/evidence are computed; the model may only reword the explanation
     drafted = {}
     if draft is not None:
         for ins in draft.insights:
@@ -65,18 +67,18 @@ def assemble_brief(state: dict, a: dict, draft: BriefDraft | None, extra_errors:
 
     insights = []
     for fid, f in facts.items():
-        finding, expl = f["text"], f["meaning"]
+        explanation = f["meaning"]
         d = drafted.get(fid)
-        if d and d.finding.strip() and d.explanation.strip():
-            bad = ungrounded_numbers(d.finding + " " + d.explanation, allowed)
+        if d and d.explanation.strip():
+            bad = ungrounded_numbers(d.explanation, allowed)
             if bad:
-                 _flag(warnings, f"insight '{fid}'", bad, "deterministic wording")
-                 warnings.append(f"summary: ungrounded number(s) {bad} in model text; deterministic summary used")
+                _flag(warnings, f"insight '{fid}'", bad, "deterministic explanation")
             else:
-                finding, expl = d.finding.strip(), d.explanation.strip()
-        insights.append(Insight(finding=finding, confidence=f["confidence"],
-                                evidence_count=f["evidence_count"], explanation=expl))
+                explanation = d.explanation.strip()
+        insights.append(Insight(finding=f["text"], confidence=f["confidence"],
+                                evidence_count=f["evidence_count"], explanation=explanation))
 
+    # ---- summary
     summary = default_summary(a)
     if draft and draft.summary.strip():
         bad = ungrounded_numbers(draft.summary, allowed)
@@ -85,6 +87,7 @@ def assemble_brief(state: dict, a: dict, draft: BriefDraft | None, extra_errors:
         else:
             summary = draft.summary.strip()
 
+    # ---- recommended title
     title = a["default_title"]
     if draft:
         for t in a["allowed_titles"]:
@@ -92,15 +95,24 @@ def assemble_brief(state: dict, a: dict, draft: BriefDraft | None, extra_errors:
                 title = t
                 break
 
-    tips = []
+    # ---- search / hiring tips (always defined, with or without a draft)
+    tips: list[str] = []
+    low_pay = (not a["salary"]["band_available"]
+               or salary_confidence(a["salary"]["usable_count"], a["salary"]["disclosure_pct"]) == "Low")
+    pay_figures = _salary_figures(a)
     if draft:
         for t in draft.search_recommendations[:4]:
             t = t.strip()
-            if t and not ungrounded_numbers(t, allowed):
-                tips.append(t)
+            if not t or ungrounded_numbers(t, allowed):
+                continue
+            if low_pay and any(round(x) in pay_figures for x in numbers_in(t)):
+                warnings.append("a recommendation quoting a low-confidence salary figure was dropped")
+                continue
+            tips.append(t)
     if not tips:
         tips = default_recommendations(a)
 
+    # ---- outlook reason (the rating itself is always the computed one)
     reason = a["outlook"]["reason"]
     if draft and draft.outlook_reason.strip():
         bad = ungrounded_numbers(draft.outlook_reason, allowed)
@@ -109,6 +121,7 @@ def assemble_brief(state: dict, a: dict, draft: BriefDraft | None, extra_errors:
         else:
             reason = draft.outlook_reason.strip()
 
+    # ---- run notes
     attempts = state.get("search_attempts", [])
     terms: list[str] = []
     for at in attempts:

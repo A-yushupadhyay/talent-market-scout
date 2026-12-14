@@ -159,3 +159,12 @@ def test_auth_error_aborts_with_clear_message(run_graph):
     out = run_graph(FakeTool(lambda a: [], error_kind="auth"))
     assert out["fatal_error"]
     assert not out.get("limitations")
+
+
+
+def test_every_planned_title_is_queried_before_page_two(run_graph):
+    counter = iter(range(10_000))
+    tool = FakeTool(lambda a: [raw_posting(next(counter)) for _ in range(50)])
+    run_graph(tool)
+    assert [c["role"] for c in tool.calls[:2]] == ["Data Analyst", "Data Analytics Specialist"]
+    assert {c["page"] for c in tool.calls[:2]} == {1}
